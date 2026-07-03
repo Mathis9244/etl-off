@@ -2,8 +2,11 @@ package fr.sdv.etloff.service;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Set;
 
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,24 +30,21 @@ public class ReferenceDataService {
     private final IngredientDao ingredientDao;
     private final AllergeneDao allergeneDao;
     private final AdditifDao additifDao;
-
-    private final ConcurrentHashMap<String, Categorie> categories = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, Marque> marques = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, Ingredient> ingredients = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, Allergene> allergenes = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, Additif> additifs = new ConcurrentHashMap<>();
+    private final CacheManager cacheManager;
 
     public ReferenceDataService(
             CategorieDao categorieDao,
             MarqueDao marqueDao,
             IngredientDao ingredientDao,
             AllergeneDao allergeneDao,
-            AdditifDao additifDao) {
+            AdditifDao additifDao,
+            CacheManager cacheManager) {
         this.categorieDao = categorieDao;
         this.marqueDao = marqueDao;
         this.ingredientDao = ingredientDao;
         this.allergeneDao = allergeneDao;
         this.additifDao = additifDao;
+        this.cacheManager = cacheManager;
     }
 
     @Transactional
@@ -56,70 +56,75 @@ public class ReferenceDataService {
         saveAllAdditifs(scan.additifs());
     }
 
+    @Cacheable(cacheNames = "categories", key = "#nom.toLowerCase()", unless = "#nom == null || #nom.isBlank()")
     public Categorie findCategorie(String nom) {
-        return lookup(nom, categories);
+        return categorieDao.findByNomIgnoreCase(nom).orElse(null);
     }
 
+    @Cacheable(cacheNames = "marques", key = "#nom.toLowerCase()", unless = "#nom == null || #nom.isBlank()")
     public Marque findMarque(String nom) {
-        return lookup(nom, marques);
+        return marqueDao.findByNomIgnoreCase(nom).orElse(null);
     }
 
+    @Cacheable(cacheNames = "ingredients", key = "#nom.toLowerCase()", unless = "#nom == null || #nom.isBlank()")
     public Ingredient findIngredient(String nom) {
-        return lookup(nom, ingredients);
+        return ingredientDao.findByNomIgnoreCase(nom).orElse(null);
     }
 
+    @Cacheable(cacheNames = "allergenes", key = "#nom.toLowerCase()", unless = "#nom == null || #nom.isBlank()")
     public Allergene findAllergene(String nom) {
-        return lookup(nom, allergenes);
+        return allergeneDao.findByNomIgnoreCase(nom).orElse(null);
     }
 
+    @Cacheable(cacheNames = "additifs", key = "#nom.toLowerCase()", unless = "#nom == null || #nom.isBlank()")
     public Additif findAdditif(String nom) {
-        return lookup(nom, additifs);
+        return additifDao.findByNomIgnoreCase(nom).orElse(null);
     }
 
-    private void saveAllCategories(java.util.Set<String> names) {
+    private void saveAllCategories(Set<String> names) {
         List<Categorie> entities = new ArrayList<>(names.size());
         for (String nom : names) {
             entities.add(new Categorie(nom));
         }
-        categorieDao.saveAll(entities).forEach(c -> categories.put(c.getNom().toLowerCase(), c));
+        categorieDao.saveAll(entities).forEach(c -> putInCache("categories", c.getNom(), c));
     }
 
-    private void saveAllMarques(java.util.Set<String> names) {
+    private void saveAllMarques(Set<String> names) {
         List<Marque> entities = new ArrayList<>(names.size());
         for (String nom : names) {
             entities.add(new Marque(nom));
         }
-        marqueDao.saveAll(entities).forEach(m -> marques.put(m.getNom().toLowerCase(), m));
+        marqueDao.saveAll(entities).forEach(m -> putInCache("marques", m.getNom(), m));
     }
 
-    private void saveAllIngredients(java.util.Set<String> names) {
+    private void saveAllIngredients(Set<String> names) {
         List<Ingredient> entities = new ArrayList<>(names.size());
         for (String nom : names) {
             entities.add(new Ingredient(nom));
         }
-        ingredientDao.saveAll(entities).forEach(i -> ingredients.put(i.getNom().toLowerCase(), i));
+        ingredientDao.saveAll(entities).forEach(i -> putInCache("ingredients", i.getNom(), i));
     }
 
-    private void saveAllAllergenes(java.util.Set<String> names) {
+    private void saveAllAllergenes(Set<String> names) {
         List<Allergene> entities = new ArrayList<>(names.size());
         for (String nom : names) {
             entities.add(new Allergene(nom));
         }
-        allergeneDao.saveAll(entities).forEach(a -> allergenes.put(a.getNom().toLowerCase(), a));
+        allergeneDao.saveAll(entities).forEach(a -> putInCache("allergenes", a.getNom(), a));
     }
 
-    private void saveAllAdditifs(java.util.Set<String> names) {
+    private void saveAllAdditifs(Set<String> names) {
         List<Additif> entities = new ArrayList<>(names.size());
         for (String nom : names) {
             entities.add(new Additif(nom));
         }
-        additifDao.saveAll(entities).forEach(a -> additifs.put(a.getNom().toLowerCase(), a));
+        additifDao.saveAll(entities).forEach(a -> putInCache("additifs", a.getNom(), a));
     }
 
-    private static <T> T lookup(String nom, ConcurrentHashMap<String, T> cache) {
-        if (nom == null || nom.isBlank()) {
-            return null;
+    private void putInCache(String cacheName, String nom, Object value) {
+        Cache cache = cacheManager.getCache(cacheName);
+        if (cache != null && nom != null) {
+            cache.put(nom.toLowerCase(), value);
         }
-        return cache.get(nom.toLowerCase());
     }
 }

@@ -1,10 +1,9 @@
 # etl-off
 
-Projet M2 Sup de Vinci — module Optimisation Backend.
+**Mathis Bianic**  
+M2 Sup de Vinci — module Optimisation Backend
 
 Import du fichier Open Food Facts (Spring Batch + JPA) et API REST pour consulter les produits.
-
-**Auteur :** Mathis Bianic
 
 ## Prérequis
 
@@ -39,10 +38,10 @@ Optimisations :
 - 8 partitions Spring Batch + Virtual Threads
 - Préchargement des références avant l'import (évite les FK en parallèle)
 - Index byte sur le CSV pour seek direct
-- Cache en mémoire dans `ReferenceDataService`
+- **Spring Cache** (`@Cacheable`) sur les références dans `ReferenceDataService`
 - Hibernate `batch_size: 500`
 
-Le temps est loggé à la fin : `Import terminé : X lignes en Y ms`.
+À la fin de l'import, le listener loggue : durée, nb lignes, mémoire JVM et threads actifs.
 
 ## API REST
 

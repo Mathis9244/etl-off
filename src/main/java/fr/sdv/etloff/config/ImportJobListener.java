@@ -1,5 +1,7 @@
 package fr.sdv.etloff.config;
 
+import java.lang.management.ManagementFactory;
+import java.lang.management.ThreadMXBean;
 import java.time.Duration;
 
 import org.slf4j.Logger;
@@ -13,9 +15,14 @@ public class ImportJobListener implements JobExecutionListener {
 
     private static final Logger LOG = LoggerFactory.getLogger(ImportJobListener.class);
 
+    private long memoryAtStartMb;
+    private int threadsAtStart;
+
     @Override
     public void beforeJob(JobExecution jobExecution) {
-        LOG.info("Début import Open Food Facts");
+        memoryAtStartMb = usedMemoryMb();
+        threadsAtStart = liveThreadCount();
+        LOG.info("Début import — mémoire : {} Mo, threads JVM : {}", memoryAtStartMb, threadsAtStart);
     }
 
     @Override
@@ -25,7 +32,28 @@ public class ImportJobListener implements JobExecutionListener {
                 .filter(step -> step.getStepName().startsWith("workerStep"))
                 .mapToLong(step -> step.getReadCount())
                 .sum();
-        LOG.info("Import terminé : {} lignes en {} ms ({})",
-                read, durationMs, jobExecution.getStatus());
+        long memoryEndMb = usedMemoryMb();
+        int threadsEnd = liveThreadCount();
+
+        LOG.info(
+                "Import terminé : {} lignes en {} ms ({}) | mémoire : {} Mo (Δ {} Mo) | threads : {} (Δ {})",
+                read,
+                durationMs,
+                jobExecution.getStatus(),
+                memoryEndMb,
+                memoryEndMb - memoryAtStartMb,
+                threadsEnd,
+                threadsEnd - threadsAtStart);
+    }
+
+    private static long usedMemoryMb() {
+        Runtime runtime = Runtime.getRuntime();
+        long used = runtime.totalMemory() - runtime.freeMemory();
+        return used / (1024 * 1024);
+    }
+
+    private static int liveThreadCount() {
+        ThreadMXBean threadMx = ManagementFactory.getThreadMXBean();
+        return threadMx.getThreadCount();
     }
 }

@@ -24,6 +24,8 @@ spring:
       enabled: false
     jdbc:
       initialize-schema: always
+  cache:
+    type: simple
 
 etl:
   csv-path: classpath:open-food-facts.csv
