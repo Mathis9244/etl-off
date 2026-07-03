@@ -1,64 +1,124 @@
 # etl-off
 
-**Mathis Bianic**  
-M2 Sup de Vinci — module Optimisation Backend
+> ETL & API REST autour des données **Open Food Facts**  
+> Projet M2 — Sup de Vinci · Optimisation Backend
 
-Import du fichier Open Food Facts (Spring Batch + JPA) et API REST pour consulter les produits.
+**Mathis Bianic**
 
-## Prérequis
+---
 
-- Java 21 (Virtual Threads)
-- Maven 3.9+ ou `mvnw` fourni
+## Présentation
 
-## Lancer le projet
+Application Spring Boot qui importe un fichier CSV de **13 432 produits alimentaires** français (données Open Food Facts), nettoie les ingrédients / allergènes / additifs, les stocke en base via **Spring Batch** et **JPA**, puis les expose via une **API REST**.
+
+**Stack :** Java 21 · Spring Boot 3.4 · Spring Batch · Spring Data JPA · H2
+
+---
+
+## Fonctionnalités
+
+| Objectif | Réalisation |
+|----------|-------------|
+| ETL batch | Job partitionné en 8 workers parallèles |
+| Nettoyage CSV | Parsing des cas 1/2/3 du sujet (caractères spéciaux, %, parenthèses) |
+| Unicité des références | Catégories, marques, ingrédients, allergènes, additifs |
+| Optimisation perf | Virtual Threads, Spring Cache, index byte sur le CSV, batch Hibernate |
+| API REST | 6 endpoints d'analyse produits |
+
+---
+
+## Démarrage rapide
+
+### Prérequis
+
+- **Java 21**
+- Maven 3.9+ (ou `mvnw` inclus)
+
+### Import des données
 
 ```powershell
-.\run-etl.ps1    # import CSV
-.\run-api.ps1    # API REST sur http://localhost:8080
+.\run-etl.ps1
 ```
 
-Si tu démarres seulement l'API, lance l'import ensuite :
+### Lancer l'API
+
+```powershell
+.\run-api.ps1
+```
+
+L'API est disponible sur **http://localhost:8080**
+
+Pour déclencher l'import depuis l'API :
 
 ```powershell
 curl.exe -X POST http://localhost:8080/admin/etl/run
 ```
 
-Import en ligne de commande :
+### Ligne de commande (sans script)
 
 ```bash
 ./mvnw spring-boot:run -DskipTests -Dspring-boot.run.arguments="--etl.run=true"
 ```
 
+---
+
 ## Performances
 
-Sur ma machine : **~4 s** pour importer les 13 432 lignes (record du sujet : 3 min 45).
+| Métrique | Valeur |
+|----------|--------|
+| Lignes importées | 13 432 |
+| Temps d'import (machine locale) | **~4 s** |
+| Record à battre (sujet) | 3 min 45 |
 
-Optimisations :
+**Optimisations mises en place :**
 
-- 8 partitions Spring Batch + Virtual Threads
-- Préchargement des références avant l'import (évite les FK en parallèle)
-- Index byte sur le CSV pour seek direct
-- **Spring Cache** (`@Cacheable`) sur les références dans `ReferenceDataService`
-- Hibernate `batch_size: 500`
+- **8 partitions** Spring Batch avec **Virtual Threads** (`Project Loom`)
+- **Step de préchargement** des références avant l'import (évite les erreurs FK en multi-thread)
+- **Index des offsets** byte (`CsvLineIndex`) pour un seek direct dans le fichier
+- **Spring Cache** (`@Cacheable`) sur les entités de référence
+- **Batch Hibernate** (`batch_size: 500`)
 
-À la fin de l'import, le listener loggue : durée, nb lignes, mémoire JVM et threads actifs.
+À la fin de chaque import, un log récapitule la durée, le nombre de lignes, la mémoire JVM et les threads actifs.
+
+---
 
 ## API REST
 
-| Méthode | Endpoint |
-|---------|----------|
-| GET | `/products/top-by-brand?brand=X&limit=N` |
-| GET | `/products/top-by-category?category=X&limit=N` |
-| GET | `/products/top-by-brand-category?brand=X&category=Y&limit=N` |
-| GET | `/ingredients/top?limit=N` |
-| GET | `/allergens/top?limit=N` |
-| GET | `/additives/top?limit=N` |
+| Méthode | Endpoint | Description |
+|---------|----------|-------------|
+| `GET` | `/products/top-by-brand?brand=X&limit=N` | Top N produits d'une marque |
+| `GET` | `/products/top-by-category?category=X&limit=N` | Top N produits d'une catégorie |
+| `GET` | `/products/top-by-brand-category?brand=X&category=Y&limit=N` | Top N produits marque + catégorie |
+| `GET` | `/ingredients/top?limit=N` | N ingrédients les plus courants |
+| `GET` | `/allergens/top?limit=N` | N allergènes les plus courants |
+| `GET` | `/additives/top?limit=N` | N additifs les plus courants |
 
-Tri des produits : Nutri-Score (A → F), puis énergie croissante.
+**Tri des produits :** Nutri-Score (A → F), puis énergie croissante.
 
-## Conception
+**Exemple :**
 
-Diagramme de classes + MLD dans [`conception/`](conception/).
+```
+GET http://localhost:8080/products/top-by-brand?brand=Danone&limit=5
+```
+
+---
+
+## Architecture
+
+```
+src/main/java/fr/sdv/etloff/
+├── api/          # Controllers REST
+├── config/       # Batch, cache, propriétés
+├── dao/          # Repositories JPA
+├── domain/       # Entités métier
+├── etl/          # Readers, processors, partitionnement
+├── parser/       # Parsing et nettoyage CSV
+└── service/      # Logique métier
+```
+
+Le dossier [`conception/`](conception/) contient le **diagramme de classes** et le **MLD**.
+
+---
 
 ## Tests
 
@@ -66,12 +126,20 @@ Diagramme de classes + MLD dans [`conception/`](conception/).
 ./mvnw test
 ```
 
-## GitHub
+Tests unitaires sur le parsing CSV (cas 1/2/3) et test d'intégration sur l'API REST.
 
-Dépôt partagé avec le prof (`ssy-sdv`).
+---
 
-## Galères
+## Auteur
 
-- FK en parallèle → step `preloadReferencesStep`
-- Chaque partition relisait tout le CSV → `CsvLineIndex` + `seek`
-- Port 8080 occupé → `run-api.ps1` libère le port avant démarrage
+**Mathis Bianic** — M2 Sup de Vinci
+
+Dépôt partagé avec le professeur : [`ssy-sdv`](https://github.com/ssy-sdv)
+
+---
+
+## Notes de développement
+
+- Violations de clés étrangères en parallèle → ajout du step `preloadReferencesStep`
+- Lectures CSV redondantes par partition → index byte + `RandomAccessFile.seek`
+- Port 8080 déjà utilisé → `run-api.ps1` libère le port avant le démarrage
