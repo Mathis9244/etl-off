@@ -2,45 +2,47 @@
 
 Projet M2 Sup de Vinci — module Optimisation Backend.
 
-Import du CSV Open Food Facts (Spring Batch + JPA) et petite API REST pour interroger les produits.
+Import du fichier Open Food Facts (Spring Batch + JPA) et API REST pour consulter les produits.
 
 **Auteur :** Mathis Bianic
 
 ## Prérequis
 
-- Java 21
-- Maven 3.9+
+- Java 21 (Virtual Threads)
+- Maven 3.9+ ou `mvnw` fourni
 
-## Lancer l'application
+## Lancer le projet
 
-```bash
-cd etl-off
-mvn spring-boot:run
+```powershell
+.\run-etl.ps1    # import CSV
+.\run-api.ps1    # API REST sur http://localhost:8080
 ```
 
-## Import CSV
+Si tu démarres seulement l'API, lance l'import ensuite :
 
-```bash
-mvn spring-boot:run -DskipTests -Dspring-boot.run.arguments="--etl.run=true"
+```powershell
+curl.exe -X POST http://localhost:8080/admin/etl/run
 ```
 
-Ou une fois l'app démarrée :
+Import en ligne de commande :
 
 ```bash
-curl -X POST http://localhost:8080/admin/etl/run
+./mvnw spring-boot:run -DskipTests -Dspring-boot.run.arguments="--etl.run=true"
 ```
 
-Sur ma machine l'import des 13 432 lignes prend environ **3 minutes**.  
-Le sujet demande de rester sous 3 min 45.
+## Performances
 
-J'ai découpé le fichier en **8 partitions** Spring Batch pour paralléliser la lecture.  
-Les marques / catégories / ingrédients sont chargés en base avant l'import pour éviter les erreurs de clés étrangères en multi-thread.
+Sur ma machine : **~4 s** pour importer les 13 432 lignes (record du sujet : 3 min 45).
 
-### Notes / galères
+Optimisations :
 
-- Au début chaque partition relisait tout le CSV depuis le début → j'ai indexé les offsets byte pour seek direct
-- Violations FK en parallèle → step de préchargement des références avant le worker
-- Hibernate batch pour grouper les INSERT (`batch_size` dans `application.yml`)
+- 8 partitions Spring Batch + Virtual Threads
+- Préchargement des références avant l'import (évite les FK en parallèle)
+- Index byte sur le CSV pour seek direct
+- Cache en mémoire dans `ReferenceDataService`
+- Hibernate `batch_size: 500`
+
+Le temps est loggé à la fin : `Import terminé : X lignes en Y ms`.
 
 ## API REST
 
@@ -62,9 +64,15 @@ Diagramme de classes + MLD dans [`conception/`](conception/).
 ## Tests
 
 ```bash
-mvn test
+./mvnw test
 ```
 
 ## GitHub
 
-Dépôt `etl-off` — collaborateur : `ssy-sdv`
+Dépôt partagé avec le prof (`ssy-sdv`).
+
+## Galères
+
+- FK en parallèle → step `preloadReferencesStep`
+- Chaque partition relisait tout le CSV → `CsvLineIndex` + `seek`
+- Port 8080 occupé → `run-api.ps1` libère le port avant démarrage

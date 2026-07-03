@@ -5,3 +5,9 @@ data/
 .DS_Store
 *.log
 .cursor/
+.settings/
+.classpath
+.project
+.factorypath
+.vscode/
+*.code-workspace

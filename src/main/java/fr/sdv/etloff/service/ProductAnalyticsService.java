@@ -11,7 +11,6 @@ import fr.sdv.etloff.dao.AdditifDao;
 import fr.sdv.etloff.dao.AllergeneDao;
 import fr.sdv.etloff.dao.IngredientDao;
 import fr.sdv.etloff.dao.ProduitDao;
-import fr.sdv.etloff.domain.Produit;
 
 @Service
 @Transactional(readOnly = true)

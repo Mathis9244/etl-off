@@ -16,10 +16,6 @@ public class LineRangePartitioner implements Partitioner {
         this.gridSize = gridSize;
     }
 
-    public int getGridSize() {
-        return gridSize;
-    }
-
     @Override
     public Map<String, ExecutionContext> partition(int gridSize) {
         long totalLines = lineIndex.getLineCount();

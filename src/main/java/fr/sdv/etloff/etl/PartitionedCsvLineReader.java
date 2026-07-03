@@ -17,6 +17,7 @@ public class PartitionedCsvLineReader implements ItemReader<String> {
     private final long startByte;
 
     private BufferedReader reader;
+    private RandomAccessFile randomAccessFile;
     private long currentLine;
     private boolean initialized;
 
@@ -39,25 +40,23 @@ public class PartitionedCsvLineReader implements ItemReader<String> {
         }
         String line = reader.readLine();
         currentLine++;
-        // H2 commence à ramer si on lit trop vite en parallèle
-        if (line != null) {
-            Thread.sleep(105);
-        }
         return line;
     }
 
     private void openAtStart() throws IOException {
-        RandomAccessFile file = new RandomAccessFile(csvPath.toFile(), "r");
-        file.seek(startByte);
+        randomAccessFile = new RandomAccessFile(csvPath.toFile(), "r");
+        randomAccessFile.seek(startByte);
         reader = new BufferedReader(
-                new InputStreamReader(new RandomAccessFileInputStream(file), StandardCharsets.UTF_8));
+                new InputStreamReader(new RandomAccessFileInputStream(randomAccessFile), StandardCharsets.UTF_8));
         currentLine = startLine;
     }
 
     private void close() throws IOException {
         if (reader != null) {
             reader.close();
+            reader = null;
         }
+        randomAccessFile = null;
     }
 
     private static final class RandomAccessFileInputStream extends java.io.InputStream {
